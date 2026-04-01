@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signal & Fourier Analyzer — Student Edition</title>
+
+  <!-- Plotly for interactive charts -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <!-- MathJax for formulas — auto-typeset on load, re-typeset on tab switch -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['\\(','\\)'],['$','$']], displayMath: [['\\[','\\]'],['$$','$$']] },
+      options: { skipHtmlTags: ['script','noscript','style','textarea','pre'] },
+      startup: {
+        ready() {
+          MathJax.startup.defaultReady();
+          MathJax.startup.promise.then(() => MathJax.typesetPromise());
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* ── CSS Variables ─────────────────────────────────────────── */
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d2e;
+      --surface2: #242740;
+      --border:   #2d3748;
+      --text:     #e2e8f0;
+      --muted:    #94a3b8;
+      --accent:   #7c3aed;
+      --accent2:  #06b6d4;
+      --green:    #10b981;
+      --yellow:   #f59e0b;
+      --red:      #ef4444;
+      --radius:   10px;
+    }
+    [data-theme="light"] {
+      --bg:       #f8fafc;
+      --surface:  #ffffff;
+      --surface2: #f1f5f9;
+      --border:   #e2e8f0;
+      --text:     #1e293b;
+      --muted:    #64748b;
+    }
+
+    /* ── Reset & Base ───────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 15px; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    code, .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      height: 56px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      font-size: 1rem;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+    }
+    .logo span { color: var(--accent2); }
+    .header-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .btn-sm {
+      padding: 0.3rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 0.8rem;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+    .btn-sm:hover { background: var(--border); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #6d28d9; border-color: #6d28d9; }
+    .btn-cyan { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+    .btn-cyan:hover { background: #0891b2; }
+    .btn-green { background: var(--green); border-color: var(--green); color: #fff; }
+    .btn-green:hover { background: #059669; }
+
+    /* ── Tab Bar ─────────────────────────────────────────────────── */
+    .tab-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tab-bar::-webkit-scrollbar { display: none; }
+    .tab {
+      padding: 0.85rem 1.25rem;
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-icon { margin-right: 0.4rem; }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .content { flex: 1; overflow: hidden; }
+    .tab-panel { display: none; height: calc(100vh - 56px - 44px); overflow-y: auto; }
+    .tab-panel.active { display: block; }
+
+    .panel-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      height: 100%;
+    }
+    .panel-grid.full { grid-template-columns: 1fr; }
+
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 1rem;
+    }
+    .main-area {
+      padding: 1rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* ── Cards ───────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    /* ── Form controls ───────────────────────────────────────────── */
+    .form-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+    label { font-size: 0.8rem; color: var(--muted); min-width: 80px; flex-shrink: 0; }
+    input[type="number"], input[type="text"], select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 0.3rem 0.5rem;
+      font-size: 0.82rem;
+      font-family: 'JetBrains Mono', monospace;
+      flex: 1;
+      min-width: 0;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+    .range-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--accent2);
+      min-width: 36px;
+      text-align: right;
+    }
+    .form-section { margin-bottom: 1rem; }
+    .form-section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Component pills ──────────────────────────────────────────── */
+    .component-list { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .component-pill {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+    }
+    .pill-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .pill-label { flex: 1; font-family: 'JetBrains Mono', monospace; }
+    .pill-remove {
+      background: none; border: none; color: var(--red); cursor: pointer;
+      font-size: 0.9rem; padding: 0; line-height: 1;
+    }
+
+    /* ── Plots ───────────────────────────────────────────────────── */
+    .plot-container { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .plot-box { width: 100%; height: 260px; }
+    .plot-box.tall { height: 340px; }
+    .plot-box.sm { height: 200px; }
+
+    .plot-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .plot-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+
+    /* ── Stats chips ──────────────────────────────────────────────── */
+    .stats-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .stat-chip {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.65rem;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .stat-chip-label { color: var(--muted); font-size: 0.7rem; }
+    .stat-chip-val { font-family: 'JetBrains Mono', monospace; color: var(--accent2); font-weight: 600; }
+
+    /* ── Table ───────────────────────────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th { background: var(--surface2); color: var(--muted); font-weight: 600;
+         text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); }
+    td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border);
+         font-family: 'JetBrains Mono', monospace; }
+    tr:hover td { background: var(--surface2); }
+
+    /* ── Formula box ─────────────────────────────────────────────── */
+    .formula-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.9rem;
+      overflow-x: auto;
+    }
+    .formula-ref {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.82rem;
+    }
+    .formula-ref h4 { color: var(--accent); margin-bottom: 0.4rem; font-size: 0.85rem; }
+    .formula-ref p  { color: var(--muted); margin-bottom: 0.3rem; line-height: 1.5; }
+
+    /* ── Badge ───────────────────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .badge-ok    { background: #065f46; color: #6ee7b7; }
+    .badge-error { background: #7f1d1d; color: #fca5a5; }
+    .badge-warn  { background: #78350f; color: #fcd34d; }
+
+    /* ── Info box ─────────────────────────────────────────────────── */
+    .info-box {
+      background: color-mix(in srgb, var(--accent2) 10%, var(--surface2));
+      border: 1px solid color-mix(in srgb, var(--accent2) 30%, var(--border));
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .info-box strong { color: var(--accent2); }
+
+    /* ── Divider ──────────────────────────────────────────────────── */
+    hr { border: none; border-top: 1px solid var(--border); margin: 0.75rem 0; }
+
+    /* ── Scrollbar ───────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Responsive ──────────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .panel-grid { grid-template-columns: 1fr; }
+      .sidebar { height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .tab-panel { height: auto; }
+      .plot-row  { grid-template-columns: 1fr; }
+      .plot-row3 { grid-template-columns: 1fr; }
+    }
+
+    /* ── Tooltip & help ──────────────────────────────────────────── */
+    [title] { cursor: help; }
+    .help-icon { color: var(--muted); font-size: 0.75rem; cursor: help; }
+
+    /* ── Slider track color on range ─────────────────────────────── */
+    input[type="range"] { height: 4px; cursor: pointer; }
+
+    /* ── Select all ──────────────────────────────────────────────── */
+    select { cursor: pointer; }
+
+    /* ── Global separator ─────────────────────────────────────────── */
+    .sep { width: 100%; height: 1px; background: var(--border); }
+  </style>
+</head>
+<body>
+
+<!-- ════════════════════════════ HEADER ════════════════════════════ -->
+<header>
+  <div class="logo">⚡ Signal<span>&Fourier</span> Analyzer</div>
+  <span style="font-size:0.75rem;color:var(--muted);">Student Edition — DSP Coursework Tool</span>
+  <div class="header-right">
+    <button class="btn-sm" onclick="toggleTheme()" title="Toggle light/dark mode">🌓 Theme</button>
+    <button class="btn-sm btn-green" onclick="appExportSignalCSV()">⬇ Signal CSV</button>
+    <button class="btn-sm btn-cyan"  onclick="appExportFFTCSV()">⬇ FFT CSV</button>
+    <a href="https://github.com" target="_blank" class="btn-sm">★ GitHub</a>
+  </div>
+</header>
+
+<!-- ════════════════════════════ TAB BAR ════════════════════════════ -->
+<nav class="tab-bar" role="tablist">
+  <div class="tab active" onclick="switchTab('studio')"    role="tab">🎛 Signal Studio</div>
+  <div class="tab"        onclick="switchTab('fft')"       role="tab">📊 FFT Analyzer</div>
+  <div class="tab"        onclick="switchTab('dft')"       role="tab">🔢 DFT Step-by-Step</div>
+  <div class="tab"        onclick="switchTab('fourier')"   role="tab">〰 Fourier Series</div>
+  <div class="tab"        onclick="switchTab('filter')"    role="tab">🔧 Filter Lab</div>
+  <div class="tab"        onclick="switchTab('nyquist')"   role="tab">🎯 Nyquist & Aliasing</div>
+  <div class="tab"        onclick="switchTab('conv')"      role="tab">⊛ Convolution</div>
+  <div class="tab"        onclick="switchTab('ref')"       role="tab">📚 Reference</div>
+</nav>
+
+<div class="content">
+
+<!-- ══════════════════════ TAB 1 — SIGNAL STUDIO ══════════════════════ -->
+<section id="tab-studio" class="tab-panel active">
+  <div class="panel-grid">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="card-title">Signal Components</div>
+
+      <div class="form-section">
+        <div class="form-section-title">Global Settings</div>
+        <div class="form-row">
+          <label title="Samples per second">Sample rate</label>
+          <input type="number" id="g-fs" value="1000" min="100" max="44100" onchange="updateGlobal()">
+        </div>
+        <div class="form-row">
+          <label>Duration (s)</label>
+          <input type="number" id="g-dur" value="1.0" min="0.1" max="10" step="0.1" onchange="updateGlobal()">
+        </div>
+      </div>
+
+      <hr>
+      <div class="form-section">
+        <div class="form-section-title">Add Component</div>
+        <div class="form-row">
+          <label>Type</label>
+          <select id="c-type" onchange="onTypeChange()">
+            <option value="sine">Sine</option>
+            <option value="cosine">Cosine</option>
+            <option value="square">Square wave</option>
+            <option value="triangle">Triangle wave</option>
+            <option value="sawtooth">Sawtooth wave</option>
+            <option value="dc">DC offset</option>
+            <option value="noise">White noise</option>
+            <option value="chirp">Chirp (sweep)</option>
+            <option value="damped">Damped sine</option>
+            <option value="am">AM signal</option>
+            <option value="fm">FM signal</option>
+            <option value="gaussian">Gaussian pulse</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Frequency (Hz)</label>
+          <input type="number" id="c-freq" value="50" min="0" max="20000" step="1">
+        </div>
+        <div class="form-row" id="row-freq2" style="display:none">
+          <label>End freq (Hz)</label>
+          <input type="number" id="c-freq2" value="200" min="0" max="20000" step="1">
+        </div>
+        <div class="form-row" id="row-fm" style="display:none">
+          <label>Mod freq (Hz)</label>
+          <input type="number" id="c-fm" value="10" min="0" max="1000" step="1">
+        </div>
+        <div class="form-row" id="row-mod" style="display:none">
+          <label>Mod index</label>
+          <input type="number" id="c-mod" value="0.5" min="0" max="5" step="0.1">
+        </div>
+        <div class="form-row">
+          <label>Amplitude</label>
+          <input type="number" id="c-amp" value="1.0" min="0" max="100" step="0.1">
+        </div>
+        <div class="form-row" id="row-phase">
+          <label>Phase (°)</label>
+          <input type="number" id="c-phase" value="0" min="-360" max="360" step="5">
+        </div>
+        <div class="form-row" id="row-alpha" style="display:none">
+          <label title="Decay constant">Decay α</label>
+          <input type="number" id="c-alpha" value="2" min="0.1" max="50" step="0.1">
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="handleAddComponent()">+ Add Component</button>
+      </div>
+
+      <hr>
+      <div class="form-section-title">Components</div>
+      <div class="component-list" id="component-list">
+        <div style="font-size:0.78rem;color:var(--muted);">No components yet. Add one above.</div>
+      </div>
+      <button class="btn-sm" style="width:100%" onclick="clearComponents()">Clear All</button>
+
+      <hr>
+      <div class="stats-row" id="signal-stats">
+        <div class="stat-chip"><span class="stat-chip-label">RMS</span><span class="stat-chip-val" id="signal-rms">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Peak</span><span class="stat-chip-val" id="signal-peak">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Samples</span><span class="stat-chip-val" id="signal-samples">—</span></div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main-area">
+      <div class="info-box">
+        <strong>Signal Studio:</strong> Build a signal by combining multiple waveforms. The composed signal is used across all other tabs.
+        Tip — add a 50 Hz sine + 150 Hz sine + small noise to explore aliasing and filtering.
+      </div>
+
+      <div class="card">
+        <div class="card-title">Composed Signal — Time Domain</div>
+        <div id="plot-signal" class="plot-box tall"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Quick FFT Preview</div>
+        <div id="plot-studio-fft" class="plot-box"></div>
+      </div>
+
+      <div class="formula-ref">
+        <h4>Key Formulas</h4>
+        <p>Sine: \( x(t) = A\sin(2\pi f t + \varphi) \) &nbsp;·&nbsp; RMS: \( X_\text{rms} = \sqrt{\tfrac{1}{N}\sum_{n=0}^{N-1} x[n]^2} \)</p>
+        <p>Power: \( P = X_\text{rms}^2 \) &nbsp;·&nbsp; Crest factor: \( CF = \dfrac{|x|_\text{peak}}{X_\text{rms}} \) &nbsp;·&nbsp; SNR (dB): \( 10\log_{10}\!\left(\tfrac{P_\text{signal}}{P_\text{noise}}\right) \)</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 2 — FFT ANALYZER ══════════════════════ -->
+<section id="tab-fft" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">FFT Settings</div>
+
+      <div class="form-section">
+        <div class="form-section-title">Window Function</div>
+        <div class="form-row">
+          <label>Window</label>
+          <select id="fft-window">
+            <option value="rect">Rectangular (none)</option>
+            <option value="hann" selected>Hann</option>
+            <option value="hamming">Hamming</option>
+            <option value="blackman">Blackman</option>
+            <option value="flattop">Flat-top</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Scale</label>
+          <select id="fft-scale">
+            <option value="linear">Linear</option>
+            <option value="dB" selected>dBFS</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Zero-pad ×</label>
+          <select id="fft-zeropad">
+            <option value="1" selected>1× (no padding)</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+          </select>
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="runFFTFromUI()">▶ Compute FFT</button>
+      </div>
+
+      <hr>
+      <div class="form-section-title">Spectral Stats</div>
+      <div class="stats-row">
+        <div class="stat-chip"><span class="stat-chip-label">DC (X[0])</span><span class="stat-chip-val" id="fft-stat-dc">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Total Power</span><span class="stat-chip-val" id="fft-stat-power">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Freq Res</span><span class="stat-chip-val" id="fft-stat-freq-res">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Nyquist</span><span class="stat-chip-val" id="fft-stat-nyquist">—</span></div>
+      </div>
+
+      <hr>
+      <div class="form-section-title">Top Frequency Peaks</div>
+      <table>
+        <thead><tr><th>Freq (Hz)</th><th>|X[k]|</th><th>dBFS</th><th>Power %</th></tr></thead>
+        <tbody id="fft-peak-table"></tbody>
+      </table>
+
+      <hr>
+      <div class="formula-ref" style="margin-top:0.5rem">
+        <h4>Window Formulas</h4>
+        <p>Rectangular: \( w[n] = 1 \)</p>
+        <p>Hann: \( w[n] = 0.5\!\left(1-\cos\!\tfrac{2\pi n}{N-1}\right) \)</p>
+        <p>Hamming: \( w[n] = 0.54 - 0.46\cos\!\tfrac{2\pi n}{N-1} \)</p>
+        <p>Blackman: \( w[n] = 0.42 - 0.5\cos\!\tfrac{2\pi n}{N-1} + 0.08\cos\!\tfrac{4\pi n}{N-1} \)</p>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="info-box">
+        <strong>FFT Analyzer:</strong> The Fast Fourier Transform converts your time-domain signal to frequency domain.
+        \( X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-j2\pi kn/N} \) &nbsp; — &nbsp;
+        Frequency resolution \( \Delta f = f_s / N \). Use zero-padding to interpolate the spectrum.
+      </div>
+
+      <div class="card">
+        <div class="card-title">Magnitude Spectrum</div>
+        <div id="plot-fft-mag" class="plot-box tall"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Phase Spectrum</div>
+        <div id="plot-fft-phase" class="plot-box"></div>
+      </div>
+
+      <div class="formula-ref">
+        <h4>Parseval's Theorem</h4>
+        <p>\( \sum_{n=0}^{N-1} |x[n]|^2 = \dfrac{1}{N} \sum_{k=0}^{N-1} |X[k]|^2 \)</p>
+        <p>Energy in time domain = Energy in frequency domain (scaled). You can verify this with the exported CSV data.</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 3 — DFT STEP-BY-STEP ══════════════════ -->
+<section id="tab-dft" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">DFT Configuration</div>
+      <div class="info-box" style="margin-bottom:1rem">
+        The DFT computes \( X[k] \) directly from definition — no FFT shortcuts. Perfect for understanding the algorithm.
+      </div>
+
+      <div class="form-section">
+        <div class="form-row">
+          <label>N samples</label>
+          <select id="dft-N">
+            <option value="8">N = 8</option>
+            <option value="16" selected>N = 16</option>
+            <option value="32">N = 32</option>
+            <option value="64">N = 64</option>
+          </select>
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="runDFTFromUI()">▶ Compute DFT</button>
+      </div>
+
+      <hr>
+      <div class="formula-ref">
+        <h4>DFT Formula</h4>
+        <p>\[ X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-j2\pi kn/N} \]</p>
+        <p>\[ = \sum_{n=0}^{N-1} x[n] \left[\cos\!\tfrac{2\pi kn}{N} - j\sin\!\tfrac{2\pi kn}{N}\right] \]</p>
+        <p style="color:var(--muted)">Complexity: O(N²) — FFT reduces this to O(N log N)</p>
+        <p>Inverse DFT: \( x[n] = \dfrac{1}{N}\sum_{k=0}^{N-1} X[k]\, e^{j2\pi kn/N} \)</p>
+      </div>
+
+      <hr>
+      <div class="card-title" style="margin-top:0.5rem">DFT Coefficients X[k]</div>
+      <table>
+        <thead><tr><th>k</th><th>Re</th><th>Im</th><th>|X[k]|/N</th><th>Phase</th></tr></thead>
+        <tbody id="dft-formula-display"></tbody>
+      </table>
+    </aside>
+
+    <main class="main-area">
+      <div class="plot-row">
+        <div class="card">
+          <div class="card-title">Input Signal x[n]</div>
+          <div id="plot-dft-signal" class="plot-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">DFT Magnitude |X[k]|/N</div>
+          <div id="plot-dft-mag" class="plot-box"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">DFT Phase ∠X[k]</div>
+        <div id="plot-dft-phase" class="plot-box"></div>
+      </div>
+
+      <div class="formula-ref">
+        <h4>Understanding the DFT</h4>
+        <p>Each \( X[k] \) measures how much of frequency \( f_k = k \cdot f_s/N \) is present in \( x[n] \).</p>
+        <p>The real part captures cosine components; imaginary part captures sine components.</p>
+        <p>The signal used here is \( x[n] = \sin(2\pi \cdot 2 \cdot n/N) + 0.5\cos(2\pi \cdot 5 \cdot n/N) \) — you should see peaks at bins 2 and 5.</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 4 — FOURIER SERIES ══════════════════════ -->
+<section id="tab-fourier" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">Fourier Series Lab</div>
+
+      <div class="form-section">
+        <div class="form-row">
+          <label>Waveform</label>
+          <select id="fs-type">
+            <option value="square">Square wave</option>
+            <option value="triangle">Triangle wave</option>
+            <option value="sawtooth">Sawtooth wave</option>
+            <option value="halfwave">Half-wave rectified</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Frequency</label>
+          <input type="number" id="fs-freq" value="5" min="1" max="100">
+        </div>
+        <div class="form-row">
+          <label>Amplitude</label>
+          <input type="number" id="fs-amp" value="1" min="0.1" max="10" step="0.1">
+        </div>
+        <div class="form-row">
+          <label>N harmonics</label>
+          <input type="range" id="fs-n" min="1" max="50" value="5" oninput="document.getElementById('fs-n-val').textContent=this.value; updateFourierFromUI()">
+          <span class="range-val" id="fs-n-val">5</span>
+        </div>
+      </div>
+
+      <hr>
+      <div class="form-section-title">Gibbs Phenomenon</div>
+      <div class="info-box">
+        <strong>Max error:</strong> <span id="gibbs-error">—</span><br>
+        As N→∞ the Gibbs overshoot at discontinuities converges to ~8.9% of the jump height — it never disappears!
+      </div>
+
+      <hr>
+      <div class="formula-ref">
+        <h4>Series Formulas</h4>
+        <p><strong>Square:</strong> \( \frac{4A}{\pi}\sum_{k=1,3,5}^\infty \frac{\sin(k\omega_0 t)}{k} \)</p>
+        <p><strong>Triangle:</strong> \( \frac{8A}{\pi^2}\sum_{k=0}^\infty \frac{(-1)^k \sin((2k+1)\omega_0 t)}{(2k+1)^2} \)</p>
+        <p><strong>Sawtooth:</strong> \( \frac{2A}{\pi}\sum_{k=1}^\infty \frac{(-1)^{k+1}\sin(k\omega_0 t)}{k} \)</p>
+        <p style="color:var(--muted);margin-top:0.4rem">where \(\omega_0 = 2\pi f_0\)</p>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="info-box">
+        <strong>Fourier Series:</strong> Any periodic signal can be expressed as a sum of sinusoids.
+        Drag the N harmonics slider to see how adding more terms improves the approximation.
+      </div>
+
+      <div class="card">
+        <div class="card-title">Approximation vs Ideal Waveform</div>
+        <div id="plot-fourier" class="plot-box tall"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Series Formula (LaTeX)</div>
+        <div class="formula-box" id="fourier-formula" style="min-height:2.5rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Harmonic Spectrum of Approximation</div>
+        <div id="plot-fourier-spectrum" class="plot-box"></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 5 — FILTER LAB ══════════════════════════ -->
+<section id="tab-filter" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">Filter Designer</div>
+
+      <div class="form-section">
+        <div class="form-row">
+          <label>Type</label>
+          <select id="filt-type" onchange="updateFilterUI()">
+            <option value="lowpass">Low-pass</option>
+            <option value="highpass">High-pass</option>
+            <option value="bandpass">Band-pass</option>
+            <option value="bandstop">Band-stop (notch)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Implementation</label>
+          <select id="filt-impl" onchange="updateFilterUI()">
+            <option value="ideal">Ideal (brick-wall)</option>
+            <option value="butterworth" selected>Butterworth IIR</option>
+            <option value="fir">Windowed-Sinc FIR</option>
+            <option value="ma">Moving Average</option>
+          </select>
+        </div>
+        <div class="form-row" id="row-fc1">
+          <label id="fc1-label">Cutoff fc (Hz)</label>
+          <input type="number" id="filt-fc" value="100" min="1" max="20000">
+        </div>
+        <div class="form-row" id="row-fc2" style="display:none">
+          <label>Upper fc2 (Hz)</label>
+          <input type="number" id="filt-fc2" value="200" min="1" max="20000">
+        </div>
+        <div class="form-row" id="row-order">
+          <label id="order-label" title="Filter order">Order</label>
+          <input type="number" id="filt-order" value="2" min="1" max="8">
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="runFilterFromUI()">▶ Apply Filter</button>
+      </div>
+
+      <hr>
+      <div class="formula-ref">
+        <h4>Filter Notes</h4>
+        <p><strong>Butterworth:</strong> Maximally flat passband, −3dB at fc, −20N dB/decade rolloff.</p>
+        <p><strong>Windowed-sinc FIR:</strong> Linear phase, always stable, configurable stopband.</p>
+        <p><strong>Moving average:</strong> Simple, but poor frequency selectivity. Good for trend removal.</p>
+        <p><strong>Ideal:</strong> Brick-wall cutoff — physically unrealizable, for comparison only.</p>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="info-box">
+        <strong>Filter Lab:</strong> Apply a filter to the signal from Signal Studio. Compare time-domain and spectral results.
+        Build a noisy signal (add noise + a sine) then filter it to recover the sine.
+      </div>
+
+      <div class="card">
+        <div class="card-title">Filter Frequency Response (Bode Plot)</div>
+        <div id="plot-filter-freq" class="plot-box"></div>
+      </div>
+
+      <div class="plot-row">
+        <div class="card">
+          <div class="card-title">Time Domain — Before & After</div>
+          <div id="plot-filter-time" class="plot-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Spectrum Comparison</div>
+          <div id="plot-filter-spectrum" class="plot-box"></div>
+        </div>
+      </div>
+
+      <div class="formula-ref">
+        <h4>Transfer Functions</h4>
+        <p>1st-order LP: \( H(z) = \dfrac{\alpha}{1-(1-\alpha)z^{-1}} \) &ensp; where \( \alpha = \dfrac{T}{RC+T}, \;\; RC = \dfrac{1}{2\pi f_c} \)</p>
+        <p>Moving average: \( H(z) = \dfrac{1}{M}\sum_{k=0}^{M-1} z^{-k} \) &ensp; Zeros at \( z = e^{j2\pi k/M} \) for \( k \ne 0 \)</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 6 — NYQUIST & ALIASING ══════════════════ -->
+<section id="tab-nyquist" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">Sampling Parameters</div>
+
+      <div class="form-section">
+        <div class="form-row">
+          <label>Signal freq (Hz)</label>
+          <input type="number" id="nyq-fsig" value="100" min="1" max="500">
+        </div>
+        <div class="form-row">
+          <label>Sampling rate</label>
+          <input type="range" id="nyq-fs" min="50" max="600" value="300" oninput="document.getElementById('nyq-fs-val').textContent=this.value+' Hz'; runNyqFromUI()">
+          <span class="range-val" id="nyq-fs-val">300 Hz</span>
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="runNyqFromUI()">▶ Update</button>
+      </div>
+
+      <hr>
+      <div class="stats-row">
+        <div class="stat-chip"><span class="stat-chip-label">Nyquist freq</span><span class="stat-chip-val" id="nyquist-fn">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Alias freq</span><span class="stat-chip-val" id="nyquist-alias">—</span></div>
+        <div class="stat-chip"><span class="stat-chip-label">Status</span><span class="badge badge-ok" id="nyquist-status">OK</span></div>
+      </div>
+
+      <hr>
+      <div class="formula-ref">
+        <h4>Nyquist–Shannon Theorem</h4>
+        <p>To reconstruct a bandlimited signal with maximum frequency \(f_\max\), the sampling rate must satisfy:</p>
+        <p style="text-align:center">\( f_s \geq 2 f_\max \)</p>
+        <p>The <strong>Nyquist frequency</strong> is \( f_N = f_s/2 \). Frequencies above \(f_N\) alias (fold) to:</p>
+        <p style="text-align:center">\( f_\text{alias} = |f - \text{round}(f/f_s)\cdot f_s| \)</p>
+        <p>Use an <em>anti-aliasing filter</em> (LP at \(f_N\)) before sampling to prevent aliasing.</p>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="info-box">
+        <strong>Nyquist & Aliasing:</strong> Set the signal frequency above half the sampling rate to observe aliasing.
+        The red dots are the actual samples; the orange curve shows the aliased frequency you would reconstruct.
+        Try: signal = 400 Hz, sampling = 300 Hz — you'll see an alias at 100 Hz.
+      </div>
+
+      <div class="card">
+        <div class="card-title">Sampling Demonstration</div>
+        <div id="plot-nyquist" class="plot-box tall"></div>
+      </div>
+
+      <div class="formula-ref">
+        <h4>Practical Rules for Students</h4>
+        <p>• Audio CD: 44100 Hz ≥ 2×20000 Hz (human hearing)</p>
+        <p>• When in doubt, oversample by 4–8× and use an anti-aliasing filter</p>
+        <p>• ADC datasheets list ENOB (Effective Number of Bits) — relates to SNR = 6.02·ENOB + 1.76 dB</p>
+        <p>• Undersampling is used intentionally in bandpass sampling (subsampling/IF sampling)</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 7 — CONVOLUTION ══════════════════════════ -->
+<section id="tab-conv" class="tab-panel">
+  <div class="panel-grid">
+    <aside class="sidebar">
+      <div class="card-title">Convolution Inputs</div>
+
+      <div class="form-section">
+        <div class="form-row">
+          <label>x[n] (input)</label>
+          <select id="conv-x">
+            <option value="rect">Rectangular pulse</option>
+            <option value="sine">Sine wave</option>
+            <option value="gauss">Gaussian pulse</option>
+            <option value="impulse">Unit impulse</option>
+            <option value="step">Unit step</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>h[n] (filter)</label>
+          <select id="conv-h">
+            <option value="exp" selected>Exponential decay</option>
+            <option value="rect">Rectangular pulse</option>
+            <option value="sine">Sine wave</option>
+            <option value="gauss">Gaussian pulse</option>
+            <option value="impulse">Unit impulse</option>
+          </select>
+        </div>
+        <button class="btn-sm btn-primary" style="width:100%;margin-top:0.5rem" onclick="runConvFromUI()">▶ Convolve</button>
+      </div>
+
+      <hr>
+      <div class="formula-ref">
+        <h4>Convolution Formula</h4>
+        <p>Continuous: \( y(t) = (x \ast h)(t) = \int_{-\infty}^{\infty} x(\tau)\, h(t-\tau)\, d\tau \)</p>
+        <p>Discrete: \( y[n] = (x \ast h)[n] = \sum_{k=-\infty}^{\infty} x[k]\, h[n-k] \)</p>
+        <p>Output length: \( L_y = L_x + L_h - 1 \)</p>
+        <hr style="margin:0.6rem 0">
+        <h4>Key Properties</h4>
+        <p>• <strong>Commutativity:</strong> \( x\ast h = h\ast x \)</p>
+        <p>• <strong>Associativity:</strong> \( (x\ast h)\ast g = x\ast(h\ast g) \)</p>
+        <p>• <strong>Distributivity:</strong> \( x\ast(h+g) = x\ast h + x\ast g \)</p>
+        <p>• <strong>Identity:</strong> \( x\ast\delta = x \) (convolution with impulse = identity)</p>
+        <p>• <strong>Frequency domain:</strong> \( \mathcal{F}\{x\ast h\} = X(f)\cdot H(f) \)</p>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="info-box">
+        <strong>Convolution:</strong> The output of any LTI system is the convolution of input x[n] with impulse response h[n].
+        Convolution in time = multiplication in frequency domain.
+        Try convolving a rect pulse with itself — you get a triangle!
+      </div>
+
+      <div class="plot-row">
+        <div class="card">
+          <div class="card-title">Input x[n]</div>
+          <div id="plot-conv-x" class="plot-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Impulse Response h[n]</div>
+          <div id="plot-conv-h" class="plot-box"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Convolution Output y[n] = x ⊛ h</div>
+        <div id="plot-conv-y" class="plot-box tall"></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ══════════════════════ TAB 8 — REFERENCE ════════════════════════════ -->
+<section id="tab-ref" class="tab-panel">
+  <div class="main-area" style="max-width:900px;margin:0 auto">
+
+    <div class="card">
+      <div class="card-title">Fourier Transform Pairs</div>
+      <table>
+        <thead><tr><th>Signal x(t)</th><th>Fourier Transform X(f)</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>\( \delta(t) \)</td><td>\( 1 \)</td><td>Unit impulse → all frequencies</td></tr>
+          <tr><td>\( 1 \)</td><td>\( \delta(f) \)</td><td>DC → single spike at DC</td></tr>
+          <tr><td>\( e^{-at}u(t),\; a>0 \)</td><td>\( \dfrac{1}{a+j2\pi f} \)</td><td>Causal exponential</td></tr>
+          <tr><td>\( \text{rect}(t/T) \)</td><td>\( T\,\text{sinc}(fT) \)</td><td>Rect ↔ Sinc</td></tr>
+          <tr><td>\( \text{sinc}(Wt) \)</td><td>\( \frac{1}{W}\text{rect}\!\left(\frac{f}{W}\right) \)</td><td>Sinc ↔ Rect</td></tr>
+          <tr><td>\( e^{-\pi t^2} \)</td><td>\( e^{-\pi f^2} \)</td><td>Gaussian ↔ Gaussian</td></tr>
+          <tr><td>\( \cos(2\pi f_0 t) \)</td><td>\( \frac{1}{2}[\delta(f-f_0)+\delta(f+f_0)] \)</td><td>Cosine → two impulses</td></tr>
+          <tr><td>\( \sin(2\pi f_0 t) \)</td><td>\( \frac{1}{2j}[\delta(f-f_0)-\delta(f+f_0)] \)</td><td>Sine → imaginary impulses</td></tr>
+          <tr><td>\( \text{sgn}(t) \)</td><td>\( \dfrac{1}{j\pi f} \)</td><td>Sign function</td></tr>
+          <tr><td>\( u(t) \)</td><td>\( \frac{1}{2}\delta(f) + \frac{1}{j2\pi f} \)</td><td>Unit step</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Fourier Transform Properties</div>
+      <table>
+        <thead><tr><th>Property</th><th>Time Domain</th><th>Frequency Domain</th></tr></thead>
+        <tbody>
+          <tr><td>Linearity</td><td>\( ax(t)+by(t) \)</td><td>\( aX(f)+bY(f) \)</td></tr>
+          <tr><td>Time shift</td><td>\( x(t-t_0) \)</td><td>\( e^{-j2\pi ft_0} X(f) \)</td></tr>
+          <tr><td>Frequency shift</td><td>\( e^{j2\pi f_0 t} x(t) \)</td><td>\( X(f-f_0) \)</td></tr>
+          <tr><td>Scaling</td><td>\( x(at) \)</td><td>\( \frac{1}{|a|}X\!\left(\frac{f}{a}\right) \)</td></tr>
+          <tr><td>Duality</td><td>\( X(t) \)</td><td>\( x(-f) \)</td></tr>
+          <tr><td>Convolution</td><td>\( x(t)\ast h(t) \)</td><td>\( X(f)\cdot H(f) \)</td></tr>
+          <tr><td>Multiplication</td><td>\( x(t)\cdot h(t) \)</td><td>\( X(f)\ast H(f) \)</td></tr>
+          <tr><td>Differentiation</td><td>\( x'(t) \)</td><td>\( j2\pi f\cdot X(f) \)</td></tr>
+          <tr><td>Integration</td><td>\( \int_{-\infty}^t x(\tau)\,d\tau \)</td><td>\( \frac{X(f)}{j2\pi f}+\frac{X(0)}{2}\delta(f) \)</td></tr>
+          <tr><td>Parseval</td><td>\( \int|x|^2\,dt \)</td><td>\( \int|X|^2\,df \)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="plot-row">
+      <div class="card">
+        <div class="card-title">Z-Transform (Discrete)</div>
+        <div class="formula-ref" style="border:none;padding:0">
+          <p>\( X(z) = \sum_{n=-\infty}^{\infty} x[n]\, z^{-n} \)</p>
+          <p>DTFT: \( X(e^{j\omega}) = X(z)\big|_{z=e^{j\omega}} \)</p>
+          <p>Common pairs:</p>
+          <p>\( \delta[n] \leftrightarrow 1 \)</p>
+          <p>\( u[n] \leftrightarrow \frac{z}{z-1},\; |z|>1 \)</p>
+          <p>\( a^n u[n] \leftrightarrow \frac{z}{z-a},\; |z|>|a| \)</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Laplace Transform</div>
+        <div class="formula-ref" style="border:none;padding:0">
+          <p>\( X(s) = \int_0^{\infty} x(t)\, e^{-st}\, dt \)</p>
+          <p>Common pairs:</p>
+          <p>\( \delta(t) \leftrightarrow 1 \)</p>
+          <p>\( u(t) \leftrightarrow \frac{1}{s} \)</p>
+          <p>\( e^{-at}u(t) \leftrightarrow \frac{1}{s+a} \)</p>
+          <p>\( \cos(\omega_0 t)u(t) \leftrightarrow \frac{s}{s^2+\omega_0^2} \)</p>
+          <p>\( \sin(\omega_0 t)u(t) \leftrightarrow \frac{\omega_0}{s^2+\omega_0^2} \)</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Common Signal Parameters</div>
+      <table>
+        <thead><tr><th>Parameter</th><th>Formula</th><th>Unit</th></tr></thead>
+        <tbody>
+          <tr><td>Period</td><td>\( T = 1/f \)</td><td>seconds</td></tr>
+          <tr><td>Angular frequency</td><td>\( \omega = 2\pi f \)</td><td>rad/s</td></tr>
+          <tr><td>RMS (sine)</td><td>\( A/\sqrt{2} \)</td><td>V (or units of signal)</td></tr>
+          <tr><td>RMS (square)</td><td>\( A \)</td><td>—</td></tr>
+          <tr><td>Peak-to-peak</td><td>\( 2A \)</td><td>—</td></tr>
+          <tr><td>Crest factor (sine)</td><td>\( \sqrt{2} \approx 1.414 \)</td><td>—</td></tr>
+          <tr><td>SNR</td><td>\( 10\log_{10}(P_s/P_n) \)</td><td>dB</td></tr>
+          <tr><td>THD</td><td>\( \sqrt{\sum_{k=2}^N A_k^2}/A_1 \times 100\% \)</td><td>%</td></tr>
+          <tr><td>Bandwidth (−3dB)</td><td>\( f_H - f_L \) at \( |H|=1/\sqrt{2} \)</td><td>Hz</td></tr>
+          <tr><td>Q factor</td><td>\( f_0/BW \)</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Quick Reference — Window Functions</div>
+      <table>
+        <thead><tr><th>Window</th><th>Main lobe width</th><th>Peak sidelobe</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td>Rectangular</td><td>4π/N</td><td>−13 dB</td><td>Transient analysis</td></tr>
+          <tr><td>Hann</td><td>8π/N</td><td>−32 dB</td><td>General spectral analysis</td></tr>
+          <tr><td>Hamming</td><td>8π/N</td><td>−43 dB</td><td>Narrowband detection</td></tr>
+          <tr><td>Blackman</td><td>12π/N</td><td>−58 dB</td><td>Low sidelobe requirements</td></tr>
+          <tr><td>Flat-top</td><td>20π/N</td><td>−93 dB</td><td>Amplitude accuracy</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</section>
+
+</div><!-- /content -->
+
+<!-- ════════════════════════ JAVASCRIPT ════════════════════════════ -->
+<script>
+// ═══════════════════════════════════════════════════
+// FFT MODULE (fft.js — inlined to avoid file:// CORS)
+// ═══════════════════════════════════════════════════
+function nextPow2(n) { let p=1; while(p<n) p<<=1; return p; }
+
+function fftInPlace(re, im) {
+  const N=re.length; let j=0;
+  for(let i=1;i<N;i++){let bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+  for(let len=2;len<=N;len<<=1){const ang=(-2*Math.PI)/len,wRe=Math.cos(ang),wIm=Math.sin(ang);for(let i=0;i<N;i+=len){let cRe=1,cIm=0;for(let k=0;k<len/2;k++){const uRe=re[i+k],uIm=im[i+k],vRe=re[i+k+len/2]*cRe-im[i+k+len/2]*cIm,vIm=re[i+k+len/2]*cIm+im[i+k+len/2]*cRe;re[i+k]=uRe+vRe;im[i+k]=uIm+vIm;re[i+k+len/2]=uRe-vRe;im[i+k+len/2]=uIm-vIm;const nr=cRe*wRe-cIm*wIm;cIm=cRe*wIm+cIm*wRe;cRe=nr;}}}
+}
+
+function ifftInPlace(re, im) {
+  const N=re.length;
+  for(let i=0;i<N;i++) im[i]=-im[i];
+  fftInPlace(re,im);
+  for(let i=0;i<N;i++){re[i]/=N;im[i]=-im[i]/N;}
+}
+
+function applyWindow(type, N) {
+  const w=new Float64Array(N);
+  switch(type){
+    case 'hann':    for(let n=0;n<N;n++) w[n]=0.5*(1-Math.cos(2*Math.PI*n/(N-1))); break;
+    case 'hamming': for(let n=0;n<N;n++) w[n]=0.54-0.46*Math.cos(2*Math.PI*n/(N-1)); break;
+    case 'blackman':for(let n=0;n<N;n++) w[n]=0.42-0.5*Math.cos(2*Math.PI*n/(N-1))+0.08*Math.cos(4*Math.PI*n/(N-1)); break;
+    case 'flattop': for(let n=0;n<N;n++) w[n]=1-1.93*Math.cos(2*Math.PI*n/(N-1))+1.29*Math.cos(4*Math.PI*n/(N-1))-0.388*Math.cos(6*Math.PI*n/(N-1))+0.032*Math.cos(8*Math.PI*n/(N-1)); break;
+    default: w.fill(1);
+  }
+  return w;
+}
+
+function computeFFT(x, fs, win='hann', zeroPadFactor=1) {
+  const xLen=x.length, N=nextPow2(xLen*zeroPadFactor), w=applyWindow(win,xLen);
+  const re=new Float64Array(N), im=new Float64Array(N);
+  for(let i=0;i<xLen;i++) re[i]=x[i]*w[i];
+  fftInPlace(re,im);
+  const half=N/2+1, mag=new Float64Array(half), pha=new Float64Array(half), freqs=new Float64Array(half);
+  for(let i=0;i<half;i++){const sc=(i===0||i===N/2)?1/N:2/N;mag[i]=Math.sqrt(re[i]*re[i]+im[i]*im[i])*sc;pha[i]=Math.atan2(im[i],re[i]);freqs[i]=(i*fs)/N;}
+  return {re,im,mag,phase:pha,freqs,N,xLen};
+}
+
+function toDB(mag) { return Array.from(mag).map(v=>20*Math.log10(Math.max(v,1e-12))); }
+
+// ═══════════════════════════════════════════════════
+// SIGNALS MODULE (signals.js — inlined)
+// ═══════════════════════════════════════════════════
+function timeAxis(fs,dur){const N=Math.floor(fs*dur),t=new Float64Array(N);for(let i=0;i<N;i++)t[i]=i/fs;return t;}
+function sine(freq,amp,phaseDeg,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N),phi=phaseDeg*Math.PI/180;for(let i=0;i<N;i++)s[i]=amp*Math.sin(2*Math.PI*freq*(i/fs)+phi);return s;}
+function cosine(freq,amp,phaseDeg,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N),phi=phaseDeg*Math.PI/180;for(let i=0;i<N;i++)s[i]=amp*Math.cos(2*Math.PI*freq*(i/fs)+phi);return s;}
+function square(freq,amp,phaseDeg,fs,dur,harmonics=100){const N=Math.floor(fs*dur),s=new Float64Array(N),phi=phaseDeg*Math.PI/180;for(let k=1;k<=harmonics;k+=2){const a=(4*amp)/(Math.PI*k);for(let i=0;i<N;i++)s[i]+=a*Math.sin(2*Math.PI*freq*k*(i/fs)+phi);}return s;}
+function triangle(freq,amp,phaseDeg,fs,dur,harmonics=50){const N=Math.floor(fs*dur),s=new Float64Array(N),phi=phaseDeg*Math.PI/180;for(let k=0;k<harmonics;k++){const n=2*k+1,a=(8*amp)/(Math.PI*Math.PI*n*n)*(k%2===0?1:-1);for(let i=0;i<N;i++)s[i]+=a*Math.sin(2*Math.PI*freq*n*(i/fs)+phi);}return s;}
+function sawtooth(freq,amp,phaseDeg,fs,dur,harmonics=50){const N=Math.floor(fs*dur),s=new Float64Array(N),phi=phaseDeg*Math.PI/180;for(let k=1;k<=harmonics;k++){const a=(2*amp)/(Math.PI*k)*(k%2===0?-1:1);for(let i=0;i<N;i++)s[i]+=a*Math.sin(2*Math.PI*freq*k*(i/fs)+phi);}return s;}
+function chirp(f0,f1,amp,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N),k=(f1-f0)/dur;for(let i=0;i<N;i++){const t=i/fs;s[i]=amp*Math.sin(2*Math.PI*(f0*t+0.5*k*t*t));}return s;}
+function amSignal(fc,fm,amp,mod,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N);for(let i=0;i<N;i++){const t=i/fs;s[i]=amp*(1+mod*Math.sin(2*Math.PI*fm*t))*Math.cos(2*Math.PI*fc*t);}return s;}
+function fmSignal(fc,fm,amp,beta,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N);for(let i=0;i<N;i++){const t=i/fs;s[i]=amp*Math.sin(2*Math.PI*fc*t+beta*Math.sin(2*Math.PI*fm*t));}return s;}
+function gaussianPulse(fc,bw,amp,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N),t0=dur/2,sigma=1/(Math.PI*bw);for(let i=0;i<N;i++){const t=i/fs-t0;s[i]=amp*Math.exp(-(t*t)/(2*sigma*sigma))*Math.cos(2*Math.PI*fc*t);}return s;}
+function dampedSine(freq,alpha,amp,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N);for(let i=0;i<N;i++){const t=i/fs;s[i]=amp*Math.exp(-alpha*t)*Math.sin(2*Math.PI*freq*t);}return s;}
+function dc(value,fs,dur){return new Float64Array(Math.floor(fs*dur)).fill(value);}
+function whiteNoise(amp,fs,dur){const N=Math.floor(fs*dur),s=new Float64Array(N);for(let i=0;i<N;i+=2){const u1=Math.random(),u2=Math.random(),r=Math.sqrt(-2*Math.log(u1+1e-12));s[i]=amp*r*Math.cos(2*Math.PI*u2);if(i+1<N)s[i+1]=amp*r*Math.sin(2*Math.PI*u2);}return s;}
+function sumSignals(signals){if(!signals.length)return new Float64Array(0);const N=signals[0].length,out=new Float64Array(N);for(const s of signals)for(let i=0;i<N;i++)out[i]+=s[i];return out;}
+function rms(x){return Math.sqrt(x.reduce((a,v)=>a+v*v,0)/x.length);}
+function fourierSeriesApprox(type,freq,amp,nTerms,fs,dur){
+  const N=Math.floor(fs*dur),s=new Float64Array(N);
+  for(let i=0;i<N;i++){const t=i/fs;
+    if(type==='square'){for(let k=1;k<=2*nTerms-1;k+=2)s[i]+=(4*amp/(Math.PI*k))*Math.sin(2*Math.PI*freq*k*t);}
+    else if(type==='triangle'){for(let k=0;k<nTerms;k++){const n=2*k+1;s[i]+=(8*amp/(Math.PI*Math.PI*n*n))*(k%2===0?1:-1)*Math.sin(2*Math.PI*freq*n*t);}}
+    else if(type==='sawtooth'){for(let k=1;k<=nTerms;k++)s[i]+=(2*amp/(Math.PI*k))*(k%2===0?-1:1)*Math.sin(2*Math.PI*freq*k*t);}
+    else if(type==='halfwave'){s[i]+=amp/Math.PI+(amp/2)*Math.sin(2*Math.PI*freq*t);for(let k=1;k<=nTerms;k++){const m=2*k,coeff=(2*amp/Math.PI)*Math.pow(-1,k+1)/(m*m-1);s[i]+=coeff*Math.cos(2*Math.PI*freq*m*t);}}}
+  return s;}
+function convolve(x,h){const Lx=x.length,Lh=h.length,Ly=Lx+Lh-1,y=new Float64Array(Ly);for(let n=0;n<Ly;n++)for(let k=0;k<Lh;k++)if(n-k>=0&&n-k<Lx)y[n]+=x[n-k]*h[k];return y;}
+function toCSV(t,signals,labels){const hdr=['time',...labels].join(',');const rows=Array.from(t).map((ti,i)=>[ti.toFixed(8),...signals.map(s=>s[i].toFixed(8))].join(','));return[hdr,...rows].join('\n');}
+
+// ═══════════════════════════════════════════════════
+// FILTERS MODULE (filters.js — inlined)
+// ═══════════════════════════════════════════════════
+function idealFilter(signal,sampleRate,type,fc1,fc2=0){
+  const N=nextPow2(signal.length),re=new Float64Array(N),im=new Float64Array(N);
+  for(let i=0;i<signal.length;i++)re[i]=signal[i];
+  fftInPlace(re,im);
+  const df=sampleRate/N;
+  for(let k=0;k<N;k++){const f=k<=N/2?k*df:(k-N)*df,fA=Math.abs(f);let pass=false;
+    if(type==='lowpass')pass=fA<=fc1;else if(type==='highpass')pass=fA>=fc1;
+    else if(type==='bandpass')pass=fA>=fc1&&fA<=fc2;else if(type==='bandstop')pass=fA<=fc1||fA>=fc2;
+    if(!pass){re[k]=0;im[k]=0;}}
+  ifftInPlace(re,im);return re.slice(0,signal.length);}
+
+function _lpStep(x,fs,fc){const dt=1/fs,RC=1/(2*Math.PI*fc),alpha=dt/(RC+dt),y=new Float64Array(x.length);y[0]=alpha*x[0];for(let i=1;i<x.length;i++)y[i]=alpha*x[i]+(1-alpha)*y[i-1];return y;}
+function _hpStep(x,fs,fc){const dt=1/fs,RC=1/(2*Math.PI*fc),alpha=RC/(RC+dt),y=new Float64Array(x.length);y[0]=x[0];for(let i=1;i<x.length;i++)y[i]=alpha*(y[i-1]+x[i]-x[i-1]);return y;}
+function butterworth(signal,fs,type,fc,order=2,fc2=0){
+  if(type==='lowpass'){let y=Float64Array.from(signal);for(let s=0;s<order;s++)y=_lpStep(y,fs,fc);return y;}
+  if(type==='highpass'){let y=Float64Array.from(signal);for(let s=0;s<order;s++)y=_hpStep(y,fs,fc);return y;}
+  if(type==='bandpass'){let y=Float64Array.from(signal);for(let s=0;s<order;s++)y=_lpStep(y,fs,fc2);for(let s=0;s<order;s++)y=_hpStep(y,fs,fc);return y;}
+  if(type==='bandstop'){let lp=Float64Array.from(signal),hp=Float64Array.from(signal);for(let s=0;s<order;s++)lp=_lpStep(lp,fs,fc);for(let s=0;s<order;s++)hp=_hpStep(hp,fs,fc2);const y=new Float64Array(signal.length);for(let i=0;i<signal.length;i++)y[i]=lp[i]+hp[i];return y;}
+  return signal;}
+
+function windowedSincLP(signal,fs,fc,numTaps=101){
+  if(numTaps%2===0)numTaps++;const M=Math.floor(numTaps/2),h=new Float64Array(numTaps),fcn=fc/fs;
+  for(let n=-M;n<=M;n++){const idx=n+M;h[idx]=(n===0?2*fcn:Math.sin(2*Math.PI*fcn*n)/(Math.PI*n));h[idx]*=0.42-0.5*Math.cos(2*Math.PI*idx/(numTaps-1))+0.08*Math.cos(4*Math.PI*idx/(numTaps-1));}
+  const y=new Float64Array(signal.length);for(let i=0;i<signal.length;i++)for(let k=0;k<numTaps;k++)if(i-k>=0)y[i]+=h[k]*signal[i-k];return y;}
+
+function movingAverage(signal,w){const y=new Float64Array(signal.length);for(let i=0;i<signal.length;i++){let s=0,c=0;for(let k=Math.max(0,i-w+1);k<=i;k++){s+=signal[k];c++;}y[i]=s/c;}return y;}
+
+function frequencyResponse(type,fc,fc2,order,fs,impl='butterworth',nPts=512){
+  const magDB=new Float64Array(nPts),phaseDeg=new Float64Array(nPts),freqs=new Float64Array(nPts);
+  for(let i=0;i<nPts;i++)freqs[i]=(i/nPts)*(fs/2);
+  if(impl==='ideal'){for(let i=0;i<nPts;i++){const f=freqs[i];let pass=false;if(type==='lowpass')pass=f<=fc;else if(type==='highpass')pass=f>=fc;else if(type==='bandpass')pass=f>=fc&&f<=fc2;else if(type==='bandstop')pass=f<=fc||f>=fc2;magDB[i]=pass?0:-120;}}
+  else{for(let i=0;i<nPts;i++){let Hr=1,Hi=0;if(type==='lowpass'||type==='bandpass'){for(let s=0;s<order;s++){const om=2*Math.PI*freqs[i]/fs,RC=1/(2*Math.PI*fc),dt=1/fs,a=dt/(RC+dt),dr=1-(1-a)*Math.cos(-om),di=-(1-a)*Math.sin(-om),d2=dr*dr+di*di;const nr=(Hr*a*dr+Hi*a*di)/d2,ni=(Hi*a*dr-Hr*a*di)/d2;Hr=nr;Hi=ni;}}if(type==='highpass'||type==='bandpass'){const fhp=type==='bandpass'?fc:fc;for(let s=0;s<order;s++){const om=2*Math.PI*freqs[i]/fs,RC=1/(2*Math.PI*fhp),dt=1/fs,a=RC/(RC+dt),numr=a*(1-Math.cos(-om)),numi=a*Math.sin(om),dr=1-a*(1+Math.cos(-om)),di=a*Math.sin(om),d2=dr*dr+di*di,cr=(Hr*numr-Hi*numi)/d2,ci=(Hr*numi+Hi*numr)/d2;Hr=cr;Hi=ci;}}const mag=Math.sqrt(Hr*Hr+Hi*Hi);magDB[i]=20*Math.log10(Math.max(mag,1e-12));phaseDeg[i]=(Math.atan2(Hi,Hr)*180)/Math.PI;}}
+  return{freqs,magDB,phaseDeg};}
+
+// ═══════════════════════════════════════════════════
+// APP MODULE (app.js — inlined)
+// ═══════════════════════════════════════════════════
+const state = {
+  sampleRate:1000, duration:1.0, components:[],
+  signal:null, fftResult:null, filteredSignal:null,
+  fourierTerms:5, fourierType:'square', theme:'dark',
+};
+
+function plotLayout(title,xLabel,yLabel,extra={}){
+  const d=state.theme==='dark';
+  return{title:{text:title,font:{size:15,color:d?'#e2e8f0':'#1e293b'}},paper_bgcolor:d?'#1a1d2e':'#ffffff',plot_bgcolor:d?'#0f1117':'#f8fafc',font:{color:d?'#94a3b8':'#475569',family:'JetBrains Mono, monospace'},xaxis:{title:xLabel,gridcolor:d?'#2d3748':'#e2e8f0',zerolinecolor:d?'#4a5568':'#cbd5e1'},yaxis:{title:yLabel,gridcolor:d?'#2d3748':'#e2e8f0',zerolinecolor:d?'#4a5568':'#cbd5e1'},margin:{t:45,l:60,r:20,b:50},autosize:false,...extra};}
+function tr(x,y,name,color,mode='lines',extra={}){return{x:Array.from(x),y:Array.from(y),name,mode,line:{color,width:2},marker:{color,size:4},...extra};}
+function plot(divId,traces,layout,cfg){
+  const el=document.getElementById(divId);
+  if(!el)return;
+  const rect=el.getBoundingClientRect();
+  const w=rect.width||el.offsetWidth||800;
+  const h=rect.height||el.offsetHeight||300;
+  layout.width=w;layout.height=h;
+  Plotly.newPlot(divId,traces,layout,cfg||{});
+}
+
+const COLORS=['#7c3aed','#06b6d4','#f59e0b','#10b981','#ef4444','#ec4899','#8b5cf6'];
+
+function addComponent(params){params.id=Date.now();params.color=COLORS[state.components.length%COLORS.length];state.components.push(params);updateStudio();}
+function removeComponent(id){state.components=state.components.filter(c=>c.id!==id);updateStudio();}
+
+function updateStudio(){
+  const fs=state.sampleRate,dur=state.duration,t=timeAxis(fs,dur);
+  const sigs=state.components.map(c=>_genComp(c,fs,dur));
+  state.signal=sigs.length>0?sumSignals(sigs):new Float64Array(t.length);
+  const traces=sigs.map((s,i)=>{const c=state.components[i];return tr(t,s,`${c.type} ${c.freq}Hz`,c.color);});
+  if(sigs.length>1)traces.push(tr(t,state.signal,'Sum','#ffffff','lines',{line:{width:3}}));
+  plot('plot-signal',traces,plotLayout('Composed Signal','Time (s)','Amplitude'),{responsive:true});
+  // Quick preview FFT
+  if(state.signal.length>0){
+    const f=computeFFT(state.signal,fs,'hann',1);
+    plot('plot-studio-fft',[{x:Array.from(f.freqs),y:toDB(f.mag),type:'bar',marker:{color:'#7c3aed',opacity:0.8}}],plotLayout('Quick Spectrum','Frequency (Hz)','dBFS'),{responsive:true});
+    document.getElementById('signal-rms').textContent=rms(state.signal).toFixed(4);
+    document.getElementById('signal-peak').textContent=Math.max(...state.signal).toFixed(4);
+    document.getElementById('signal-samples').textContent=state.signal.length;
+  }
+}
+
+function _genComp(c,fs,dur){
+  switch(c.type){
+    case 'sine':     return sine(c.freq,c.amp,c.phase,fs,dur);
+    case 'cosine':   return cosine(c.freq,c.amp,c.phase,fs,dur);
+    case 'square':   return square(c.freq,c.amp,c.phase,fs,dur);
+    case 'triangle': return triangle(c.freq,c.amp,c.phase,fs,dur);
+    case 'sawtooth': return sawtooth(c.freq,c.amp,c.phase,fs,dur);
+    case 'dc':       return dc(c.amp,fs,dur);
+    case 'noise':    return whiteNoise(c.amp,fs,dur);
+    case 'chirp':    return chirp(c.freq,c.freq2||c.freq*10,c.amp,fs,dur);
+    case 'damped':   return dampedSine(c.freq,c.alpha||2,c.amp,fs,dur);
+    case 'am':       return amSignal(c.freq,c.fm||10,c.amp,c.mod||0.5,fs,dur);
+    case 'fm':       return fmSignal(c.freq,c.fm||10,c.amp,c.beta||2,fs,dur);
+    case 'gaussian': return gaussianPulse(c.freq,c.bw||c.freq/2,c.amp,fs,dur);
+    default:         return new Float64Array(Math.floor(fs*dur));
+  }
+}
+
+function runFFT(opts={}){
+  if(!state.signal||!state.signal.length){alert('Build a signal first.');return;}
+  const win=opts.window||opts.win||'hann', scale=opts.scale||'dB', zeroPad=opts.zeroPad||1;
+  state.fftResult=computeFFT(state.signal,state.sampleRate,win,zeroPad);
+  const{mag,phase,freqs}=state.fftResult;
+  const magData=scale==='dB'?toDB(mag):Array.from(mag);
+  plot('plot-fft-mag',[{x:Array.from(freqs),y:magData,type:'bar',name:'Magnitude',marker:{color:'#7c3aed',opacity:0.85}}],plotLayout(`FFT Magnitude (${win} window)`,'Frequency (Hz)',scale==='dB'?'Magnitude (dBFS)':'Magnitude'),{responsive:true});
+  plot('plot-fft-phase',[tr(freqs,phase.map(p=>p*180/Math.PI),'Phase','#06b6d4')],plotLayout('FFT Phase','Frequency (Hz)','Phase (degrees)'),{responsive:true});
+  const pairs=Array.from(mag).map((m,i)=>[freqs[i],m]);pairs.sort((a,b)=>b[1]-a[1]);
+  const tot=Array.from(mag).reduce((s,m)=>s+m*m,0);
+  document.getElementById('fft-peak-table').innerHTML=pairs.slice(0,10).map(([f,m])=>`<tr><td>${f.toFixed(2)}</td><td>${m.toExponential(3)}</td><td>${(20*Math.log10(m+1e-12)).toFixed(1)}</td><td>${((m*m/tot)*100).toFixed(1)}%</td></tr>`).join('');
+  document.getElementById('fft-stat-dc').textContent=mag[0].toFixed(5);
+  document.getElementById('fft-stat-power').textContent=tot.toFixed(5);
+  document.getElementById('fft-stat-freq-res').textContent=(freqs[1]-freqs[0]).toFixed(3)+' Hz';
+  document.getElementById('fft-stat-nyquist').textContent=(state.sampleRate/2).toFixed(1)+' Hz';
+}
+
+function updateFourierSeries(type,nTerms,freq,amp){
+  const fs=state.sampleRate,dur=state.duration,t=timeAxis(fs,dur);
+  const ideal=fourierSeriesApprox(type,freq,amp,200,fs,dur);
+  const approx=fourierSeriesApprox(type,freq,amp,nTerms,fs,dur);
+  plot('plot-fourier',[tr(t,ideal,`Ideal ${type}`,'#475569','lines',{line:{dash:'dash',width:1.5}}),tr(t,approx,`Approx (${nTerms} terms)`,'#7c3aed')],plotLayout(`Fourier Series — ${type} (N=${nTerms})`,'Time (s)','Amplitude'),{responsive:true});
+  const maxErr=Math.max(...Array.from(ideal).map((v,i)=>Math.abs(approx[i]-v)));
+  document.getElementById('gibbs-error').textContent=(maxErr/amp*100).toFixed(1)+'%';
+  const fA=computeFFT(approx,fs,'hann',1);
+  plot('plot-fourier-spectrum',[{x:Array.from(fA.freqs),y:Array.from(fA.mag),type:'bar',marker:{color:'#06b6d4'}}],plotLayout('Harmonic Spectrum','Frequency (Hz)','Magnitude',{xaxis:{range:[0,freq*(nTerms*2+2)]}}),{responsive:true});
+  let formula='';
+  if(type==='square')formula=`x(t) = \\frac{4A}{\\pi}\\left[\\sin(2\\pi ${freq}t) + \\frac{1}{3}\\sin(6\\pi ${freq}t) + \\cdots + \\frac{1}{${2*nTerms-1}}\\sin(${2*(2*nTerms-1)}\\pi ${freq}t)\\right]`;
+  else if(type==='triangle')formula=`x(t) = \\frac{8A}{\\pi^2}\\sum_{k=0}^{${nTerms-1}}\\frac{(-1)^k}{(2k+1)^2}\\sin\\bigl((2k+1)\\cdot 2\\pi ${freq}t\\bigr)`;
+  else if(type==='sawtooth')formula=`x(t) = \\frac{2A}{\\pi}\\sum_{k=1}^{${nTerms}}\\frac{(-1)^{k+1}}{k}\\sin\\bigl(k\\cdot 2\\pi ${freq}t\\bigr)`;
+  else if(type==='halfwave')formula=`x(t) = \\frac{A}{\\pi}+\\frac{A}{2}\\sin(2\\pi ${freq}t)+\\frac{2A}{\\pi}\\sum_{k=1}^{${nTerms}}\\frac{(-1)^{k+1}}{4k^2-1}\\cos\\bigl(2k\\cdot 2\\pi ${freq}t\\bigr)`;
+  const el=document.getElementById('fourier-formula');
+  if(el){el.textContent='\\['+formula+'\\]';if(window.MathJax)MathJax.typesetPromise([el]);}
+}
+
+function runFilter(opts){
+  if(!state.signal||!state.signal.length){alert('Build a signal first.');return;}
+  const{type,fc,fc2,order,impl}=opts,fs=state.sampleRate,t=timeAxis(fs,state.duration);
+  if(impl==='ideal')state.filteredSignal=idealFilter(state.signal,fs,type,fc,fc2);
+  else if(impl==='butterworth')state.filteredSignal=butterworth(state.signal,fs,type,fc,order,fc2);
+  else if(impl==='fir')state.filteredSignal=windowedSincLP(state.signal,fs,fc,101);
+  else if(impl==='ma')state.filteredSignal=movingAverage(state.signal,order);
+  plot('plot-filter-time',[tr(t,state.signal,'Original','#475569','lines',{line:{dash:'dot',width:1.5}}),tr(t,state.filteredSignal,'Filtered','#7c3aed')],plotLayout('Filter Output — Time Domain','Time (s)','Amplitude'),{responsive:true});
+  const{freqs,magDB}=frequencyResponse(type,fc,fc2,order,fs,impl,512);
+  plot('plot-filter-freq',[tr(freqs,magDB,'Magnitude','#06b6d4')],plotLayout('Filter Frequency Response (Bode)','Frequency (Hz)','Magnitude (dB)'),{responsive:true});
+  const fo=computeFFT(state.signal,fs,'hann',1),ff=computeFFT(state.filteredSignal,fs,'hann',1);
+  plot('plot-filter-spectrum',[{x:Array.from(fo.freqs),y:toDB(fo.mag),name:'Original',type:'scatter',line:{color:'#475569',dash:'dot'}},{x:Array.from(ff.freqs),y:toDB(ff.mag),name:'Filtered',type:'scatter',line:{color:'#7c3aed'}}],plotLayout('Spectrum Comparison','Frequency (Hz)','dBFS'),{responsive:true});
+}
+
+function runNyquistDemo(fSig,fS){
+  const dur=1.0,fsH=10000,tO=timeAxis(fsH,dur),xO=sine(fSig,1,0,fsH,dur),tS=[],xS=[];
+  for(let i=0;i<xO.length;i+=Math.round(fsH/fS)){tS.push(tO[i]);xS.push(xO[i]);}
+  const fAlias=Math.abs(fSig-Math.round(fSig/fS)*fS);
+  const traces=[tr(tO,xO,`Original ${fSig}Hz`,'#475569','lines',{line:{width:1.5,dash:'dot'}}),{x:tS,y:xS,name:'Sampled',mode:'markers',marker:{color:'#ef4444',size:8}}];
+  if(fSig>fS/2)traces.push(tr(tO,sine(fAlias,1,0,fsH,dur),`Alias ${fAlias.toFixed(1)}Hz`,'#f59e0b'));
+  plot('plot-nyquist',traces,plotLayout(`Nyquist Demo — fs=${fS}Hz, fN=${fS/2}Hz`,'Time (s)','Amplitude'),{responsive:true});
+  document.getElementById('nyquist-fn').textContent=(fS/2).toFixed(1)+' Hz';
+  document.getElementById('nyquist-alias').textContent=fSig>fS/2?`Aliased to ${fAlias.toFixed(1)} Hz`:'No aliasing';
+  document.getElementById('nyquist-status').className=fSig>fS/2?'badge badge-error':'badge badge-ok';
+  document.getElementById('nyquist-status').textContent=fSig>fS/2?'ALIASING':'OK';
+}
+
+function runConvolution(xType,hType,fs=200,dur=0.5){
+  const presets={
+    'rect':new Float64Array(Math.round(fs*0.1)).fill(1),
+    'sine':sine(5,1,0,fs,dur),
+    'gauss':gaussianPulse(10,5,1,fs,dur),
+    'impulse':(()=>{const a=new Float64Array(Math.round(fs*dur));a[0]=1;return a;})(),
+    'exp':(()=>{const N=Math.round(fs*dur),a=new Float64Array(N);for(let i=0;i<N;i++)a[i]=Math.exp(-5*i/N);return a;})(),
+    'step':(()=>{const N=Math.round(fs*dur),a=new Float64Array(N);a.fill(1,0,N/2);return a;})(),
+  };
+  const x=presets[xType]||presets['rect'],h=presets[hType]||presets['rect'],y=convolve(x,h);
+  const tx=timeAxis(fs,x.length/fs),th=timeAxis(fs,h.length/fs);
+  const ty=new Float64Array(y.length).map((_,i)=>i/fs);
+  plot('plot-conv-x',[tr(tx,x,'x[n]','#7c3aed')],plotLayout('Input x[n]','Time (s)','Amplitude'),{responsive:true});
+  plot('plot-conv-h',[tr(th,h,'h[n]','#06b6d4')],plotLayout('Impulse Response h[n]','Time (s)','Amplitude'),{responsive:true});
+  plot('plot-conv-y',[tr(ty,y,'y[n]=x★h','#10b981')],plotLayout('Convolution Output y[n]','Time (s)','Amplitude'),{responsive:true});
+}
+
+function runDFTStepByStep(N=16){
+  const x=Array.from({length:N},(_,n)=>Math.sin(2*Math.PI*2*n/N)+0.5*Math.cos(2*Math.PI*5*n/N));
+  const Xre=new Float64Array(N),Xim=new Float64Array(N);
+  for(let k=0;k<N;k++)for(let n=0;n<N;n++){Xre[k]+=x[n]*Math.cos(2*Math.PI*k*n/N);Xim[k]-=x[n]*Math.sin(2*Math.PI*k*n/N);}
+  const mag=Array.from(Xre).map((r,i)=>Math.sqrt(r*r+Xim[i]*Xim[i])/N);
+  const pha=Array.from(Xre).map((r,i)=>Math.atan2(Xim[i],r)*180/Math.PI);
+  const ns=Array.from({length:N},(_,i)=>i);
+  plot('plot-dft-signal',[{x:ns,y:x,type:'bar',name:'x[n]',marker:{color:'#7c3aed'}}],plotLayout('Input Signal x[n]','Sample n','Amplitude'),{responsive:true});
+  plot('plot-dft-mag',[{x:ns,y:mag,type:'bar',name:'|X[k]|/N',marker:{color:'#06b6d4'}}],plotLayout('DFT Magnitude','Frequency bin k','|X[k]|/N'),{responsive:true});
+  plot('plot-dft-phase',[{x:ns,y:pha,type:'bar',name:'∠X[k]',marker:{color:'#f59e0b'}}],plotLayout('DFT Phase','Frequency bin k','Phase (°)'),{responsive:true});
+  const el=document.getElementById('dft-formula-display');
+  if(el)el.innerHTML=Array.from({length:Math.min(N,8)},(_,k)=>{const mag_k=Math.sqrt(Xre[k]**2+Xim[k]**2);return`<tr><td>X[${k}]</td><td>${Xre[k].toFixed(3)}</td><td>${Xim[k]>=0?'+':''}${Xim[k].toFixed(3)}j</td><td>${(mag_k/N).toFixed(4)}</td><td>${(Math.atan2(Xim[k],Xre[k])*180/Math.PI).toFixed(1)}°</td></tr>`;}).join('');
+}
+
+function exportSignalCSV(){
+  if(!state.signal)return;
+  const t=timeAxis(state.sampleRate,state.duration),sigs=[state.signal],labels=['signal'];
+  if(state.filteredSignal){sigs.push(state.filteredSignal);labels.push('filtered');}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toCSV(t,sigs,labels)],{type:'text/csv'}));a.download='signal.csv';a.click();
+}
+function exportFFTCSV(){
+  if(!state.fftResult)return;
+  const{freqs,mag,phase}=state.fftResult;
+  const rows=Array.from(freqs).map((f,i)=>`${f.toFixed(4)},${mag[i].toExponential(6)},${(phase[i]*180/Math.PI).toFixed(3)}`);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['freq_hz,magnitude,phase_deg',...rows].join('\n')],{type:'text/csv'}));a.download='fft.csv';a.click();
+}
+
+// Expose to window
+Object.assign(window,{appAddComponent:addComponent,appRemoveComponent:removeComponent,appUpdateStudio:updateStudio,appRunFFT:runFFT,appUpdateFourierSeries:updateFourierSeries,appRunFilter:runFilter,appRunNyquistDemo:runNyquistDemo,appRunConvolution:runConvolution,appRunDFTStepByStep:runDFTStepByStep,appExportSignalCSV:exportSignalCSV,appExportFFTCSV:exportFFTCSV,appState:state});
+
+// Init on load
+window.addEventListener('DOMContentLoaded',()=>{
+  addComponent({type:'sine',freq:50,amp:1.0,phase:0});
+  addComponent({type:'sine',freq:150,amp:0.5,phase:45});
+  updateStudio();
+  runDFTStepByStep(16);
+  updateFourierSeries('square',5,5,1);
+  runNyquistDemo(100,300);
+  runConvolution('rect','exp');
+  setTimeout(()=>{if(window.MathJax)MathJax.typesetPromise();},800);
+});
+</script>
+<script>
+// ── Tab switching ──────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const panels = ['studio','fft','dft','fourier','filter','nyquist','conv','ref'];
+    t.classList.toggle('active', panels[i] === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// ── Theme toggle ───────────────────────────────────────────────────
+function toggleTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  if (window.appState) window.appState.theme = isDark ? 'light' : 'dark';
+}
+
+// ── Global settings ────────────────────────────────────────────────
+function updateGlobal() {
+  if (!window.appState) return;
+  window.appState.sampleRate = +document.getElementById('g-fs').value;
+  window.appState.duration   = +document.getElementById('g-dur').value;
+  // Re-generate all components with new settings
+  const comps = [...window.appState.components];
+  window.appState.components = [];
+  comps.forEach(c => window.appAddComponent(c));
+}
+
+// ── Signal Studio ──────────────────────────────────────────────────
+let componentDefs = [];
+
+function onTypeChange() {
+  const type = document.getElementById('c-type').value;
+  document.getElementById('row-freq2').style.display = type === 'chirp' ? 'flex' : 'none';
+  document.getElementById('row-fm').style.display    = (type === 'am' || type === 'fm') ? 'flex' : 'none';
+  document.getElementById('row-mod').style.display   = (type === 'am' || type === 'fm') ? 'flex' : 'none';
+  document.getElementById('row-alpha').style.display = type === 'damped' ? 'flex' : 'none';
+  document.getElementById('row-phase').style.display = ['dc','noise'].includes(type) ? 'none' : 'flex';
+}
+
+function handleAddComponent() {
+  const type  = document.getElementById('c-type').value;
+  const freq  = +document.getElementById('c-freq').value;
+  const amp   = +document.getElementById('c-amp').value;
+  const phase = +document.getElementById('c-phase').value;
+  const params = { type, freq, amp, phase };
+  if (type === 'chirp') params.freq2 = +document.getElementById('c-freq2').value;
+  if (type === 'am')  { params.fm = +document.getElementById('c-fm').value; params.mod  = +document.getElementById('c-mod').value; }
+  if (type === 'fm')  { params.fm = +document.getElementById('c-fm').value; params.beta = +document.getElementById('c-mod').value; }
+  if (type === 'damped') params.alpha = +document.getElementById('c-alpha').value;
+
+  window.appAddComponent(params);
+  renderComponentList();
+
+  // Trigger quick FFT preview
+  setTimeout(() => {
+    if (window.appState && window.appState.signal) {
+      const { computeFFT, toDB } = window._fftModule || {};
+    }
+  }, 100);
+}
+
+function renderComponentList() {
+  if (!window.appState) return;
+  const list = document.getElementById('component-list');
+  const comps = window.appState.components;
+  if (comps.length === 0) {
+    list.innerHTML = '<div style="font-size:0.78rem;color:var(--muted);">No components yet.</div>';
+    return;
+  }
+  list.innerHTML = comps.map(c =>
+    `<div class="component-pill">
+      <div class="pill-dot" style="background:${c.color}"></div>
+      <span class="pill-label">${c.type} ${c.freq > 0 ? c.freq+'Hz' : ''} A=${c.amp}</span>
+      <button class="pill-remove" onclick="removeComp(${c.id})">✕</button>
+    </div>`
+  ).join('');
+}
+
+function removeComp(id) {
+  window.appRemoveComponent(id);
+  renderComponentList();
+}
+
+function clearComponents() {
+  if (!window.appState) return;
+  window.appState.components = [];
+  window.appUpdateStudio();
+  renderComponentList();
+}
+
+// Re-render list after app adds default components on load
+window.addEventListener('load', () => {
+  setTimeout(renderComponentList, 500);
+});
+
+// ── FFT Tab ────────────────────────────────────────────────────────
+function runFFTFromUI() {
+  window.appRunFFT({
+    window:   document.getElementById('fft-window').value,
+    scale:    document.getElementById('fft-scale').value,
+    zeroPad:  +document.getElementById('fft-zeropad').value,
+    showPhase: true,
+  });
+}
+
+// ── DFT Tab ────────────────────────────────────────────────────────
+function runDFTFromUI() {
+  window.appRunDFTStepByStep(+document.getElementById('dft-N').value);
+}
+
+// ── Fourier Series Tab ─────────────────────────────────────────────
+function updateFourierFromUI() {
+  window.appUpdateFourierSeries(
+    document.getElementById('fs-type').value,
+    +document.getElementById('fs-n').value,
+    +document.getElementById('fs-freq').value,
+    +document.getElementById('fs-amp').value,
+  );
+}
+document.getElementById('fs-type').addEventListener('change', updateFourierFromUI);
+document.getElementById('fs-freq').addEventListener('change', updateFourierFromUI);
+document.getElementById('fs-amp').addEventListener('change', updateFourierFromUI);
+
+// ── Filter Tab ──────────────────────────────────────────────────────
+function updateFilterUI() {
+  const type = document.getElementById('filt-type').value;
+  const impl = document.getElementById('filt-impl').value;
+  document.getElementById('row-fc2').style.display = (type === 'bandpass' || type === 'bandstop') ? 'flex' : 'none';
+  const isMA = impl === 'ma';
+  document.getElementById('order-label').textContent = isMA ? 'Window (samples)' : 'Order';
+  document.getElementById('filt-order').value = isMA ? '20' : '2';
+}
+
+function runFilterFromUI() {
+  window.appRunFilter({
+    type:  document.getElementById('filt-type').value,
+    fc:    +document.getElementById('filt-fc').value,
+    fc2:   +document.getElementById('filt-fc2').value,
+    order: +document.getElementById('filt-order').value,
+    impl:  document.getElementById('filt-impl').value,
+  });
+}
+
+// ── Nyquist Tab ─────────────────────────────────────────────────────
+function runNyqFromUI() {
+  window.appRunNyquistDemo(
+    +document.getElementById('nyq-fsig').value,
+    +document.getElementById('nyq-fs').value,
+  );
+}
+document.getElementById('nyq-fsig').addEventListener('change', runNyqFromUI);
+
+// ── Convolution Tab ─────────────────────────────────────────────────
+function runConvFromUI() {
+  window.appRunConvolution(
+    document.getElementById('conv-x').value,
+    document.getElementById('conv-h').value,
+  );
+}
+
+// ── MathJax rerender on tab change ──────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    setTimeout(() => { if (window.MathJax) MathJax.typesetPromise(); }, 100);
+  });
+});
+</script>
+</body>
+</html>
